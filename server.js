@@ -11,7 +11,7 @@ const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxs36ijbLBfosY744OTj
 let preload = []
 
 app.get("/", (req, res) => {
-    res.sendFile(path.join(__dirname, "index.html"));
+    res.sendFile(path.join(__dirname, "public", "index.html"));
 })
 
 app.get("/api/sheet", async (req, res) => {
@@ -41,8 +41,8 @@ app.post("/api/sheet", async (req, res) => {
 //     res.sendFile(path.join(__dirname, "courses.json"))
 // })
 
-app.listen(3000, async () => {
-    console.log("✅ Proxy running on http://localhost:3000")
+app.listen(3228, async () => {
+    console.log("✅ Proxy running on 3228")
     const r = await fetch(SCRIPT_URL);
     const data = await r.json()
     preload = data.data

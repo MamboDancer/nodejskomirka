@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>Комірник</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link
+            rel="stylesheet"
+            href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css"
+    >
+    <style>
+        #electronicSearchTable {
+            width: 100%;
+        }
+
+        #electronicSearchTable * {
+            padding: 4px;
+            font-size: 100%;
+        }
+        #electronicSearchTable tr {
+            height: 3vh;
+        }
+        #electronicSearchTable td {
+            border-right: 1px solid #202632;
+            border-left: 1px solid #202632;
+            text-align: center;
+            margin: 2px;
+        }
+        #electronicSearchTable tr > *:first-child {
+            width: 0;
+            /*white-space: nowrap;*/
+            text-overflow: ellipsis;
+        }
+    </style>
+</head>
+<body>
+
+<header class="container">
+    <h1>Комірник Теремки-03</h1>
+    <hr>
+</header>
+<main class="container">
+    <fieldset role="group">
+        <input type="text" placeholder="Пошук електроніки..." id="electronicInputSearchField" disabled>
+        <input type="submit" value="X" onclick="clearElectronicSearchInputField()">
+    </fieldset>
+    <progress id="electronicTableLoading"></progress>
+    <table id="electronicSearchTable" style="display: none"></table>
+
+</main>
+
+<dialog id="dialogWindow"></dialog>
+</body>
+<script>
+    const API = "http://server.local:3228/api/sheet";
+    let header = []
+    let elData = []
+
+    let courses = {}
+
+    function clearElectronicSearchInputField() {
+        document.getElementById("electronicInputSearchField").value = "";
+        hideElectronicTable();
+    }
+
+    function showElectronicTable() {
+        document.getElementById("electronicSearchTable").removeAttribute("style");
+    }
+
+    function hideElectronicTable() {
+        document.getElementById("electronicSearchTable").style.display = "none";
+    }
+
+    document.getElementById("electronicInputSearchField").addEventListener("input", function() {
+        const query = this.value.toLowerCase();
+
+        if (!query) hideElectronicTable();
+        else showElectronicTable();
+
+        const filtered = elData.filter(subarray =>
+            subarray.some(item => item.toString().toLowerCase().includes(query))
+        );
+        showDataInElectronicTable(filtered);
+    });
+
+    function showDataInElectronicTable(data) {
+        data = [[...header], ...data]
+        const searchTable = document.getElementById("electronicSearchTable");
+        searchTable.innerHTML = "";
+        const tableHead = document.createElement("thead");
+        const tableBody = document.createElement("tbody");
+        for (let i = 0; i < data.length; i++) {
+            const articulo = data[i][2].toString();
+            const cellId = data[i][0]
+            const trow = document.createElement("tr");
+            trow.setAttribute("id", cellId);
+            data[i].slice(1).filter((_, x) => x !== 1).forEach((row) => {
+                const cell = document.createElement("td");
+                cell.innerHTML = row;
+                trow.appendChild(cell);
+            })
+            if (i === 0) tableHead.appendChild(trow);
+            else {
+                const kercell = document.createElement("td");
+                kercell.innerHTML = `
+                    <details class="dropdown">
+                        <summary></summary>
+                        <ul>
+                            <li onclick="addElectronic(${cellId})">➕</li>
+                            <li onclick="brokeElectronic(${cellId})">💥</li>
+                            <li onclick="findOnRobostore('${articulo}')">🔍</li>
+                            <li onclick="setCell('${cellId}')">👉🗃️</li>
+                        </ul>
+                    </details>
+                `
+                trow.appendChild(kercell);
+                tableBody.appendChild(trow);
+            }
+        }
+        searchTable.appendChild(tableHead);
+        searchTable.appendChild(tableBody);
+    }
+
+    function findOnRobostore(data) {
+        window.open(`https://robostore.com.ua/katalog/search/?q=${data}`, "_blank");
+    }
+
+    function closeDialog() {
+        document.getElementById("dialogWindow").removeAttribute("open")
+    }
+
+    function setCell(data) {
+        const dialog = document.getElementById("dialogWindow");
+        dialog.setAttribute("open", "");
+        dialog.innerHTML = `
+              <article>
+                <h2>Введіть новий номер комірки</h2>
+                <p>
+                  Номер комірки визначається наступним чином:
+                </p>
+                <ul>
+                  <li>Номер ряду</li>
+                  <li>Номер коробки</li>
+                  <li>Номер комірки</li>
+                </ul>
+                <p>Приклад: 1-4-22</p>
+                <input type="text" placeholder="1-4-22" id="input_${data}">
+                <footer>
+                  <button class="secondary" onclick="closeDialog()">
+                    Відміна
+                  </button>
+                  <button onclick="changeSellId(${data}, this)">Підтвердити</button>
+                </footer>
+              </article>`
+    }
+
+    async function changeSellId(rowId, button) {
+        button.disabled = true;
+        const newCellId = document.getElementById("input_"+rowId).value;
+        if (!newCellId) {
+            alert("Введіть коректний ID комірки!")
+            button.disabled = false;
+            return;
+        }
+        await updateTableRow(rowId, 5, newCellId, true)
+        location.reload();
+    }
+
+    function brokeElectronic(data) {
+        const dialog = document.getElementById("dialogWindow");
+        dialog.setAttribute("open", "");
+        dialog.innerHTML = `
+              <article>
+                <h2>Списати датчик</h2>
+                <p>
+                    ⚠️Увага!⚠️ Дочекайтесь двох повідомлень про успіх!
+                </p>
+                <p>
+                  Введіть кількість:
+                </p>
+                <input type="text" id="broken_input_${data}">
+                <footer>
+                  <button class="secondary" onclick="closeDialog()">
+                    Відміна
+                  </button>
+                  <button onclick="sendBrokenElectronic(${data}, this)">Підтвердити</button>
+                </footer>
+              </article>`
+    }
+
+    async function sendBrokenElectronic(rowId, button) {
+        button.disabled = true;
+        let count = document.getElementById("broken_input_"+rowId).value;
+        if (isNaN(count) || count === "") {
+            alert("Введіть коректну кількість!")
+            button.disabled = false;
+            return 0;
+        }
+        count = Number(count);
+        const selectedElectronic = elData.find(row => row[0] === rowId);
+        const broken = selectedElectronic[6] ? selectedElectronic[6] : 0;
+        const currentCount = selectedElectronic[3]
+        if (!currentCount) {
+            alert("На складі немає цієї електроніки!")
+            closeDialog()
+            return 0
+        }
+        await updateTableRow(rowId, 6, Number(broken) + count)
+        alert("І ще одне...")
+        await updateTableRow(rowId, 3, Number(currentCount) - count)
+        location.reload();
+
+    }
+
+    function addElectronic(data) {
+        const dialog = document.getElementById("dialogWindow");
+        dialog.setAttribute("open", "");
+        dialog.innerHTML = `
+              <article>
+                <h2>Додати кількість</h2>
+                <p>
+                  Введіть кількість:
+                </p>
+                <input type="text" id="broken_input_${data}">
+                <footer>
+                  <button class="secondary" onclick="closeDialog()">
+                    Відміна
+                  </button>
+                  <button onclick="sendAddCount(${data}, this)">Підтвердити</button>
+                </footer>
+              </article>`
+    }
+
+    async function sendAddCount(rowId, button) {
+        button.disabled = true;
+        let count = document.getElementById("broken_input_"+rowId).value;
+        if (isNaN(count) || count === "") {
+            alert("Введіть корректну кількість")
+            button.disabled = false;
+            return 0;
+        }
+        count = Number(count);
+        const selectedElectronic = elData.find(row => row[0] === rowId);
+        const currentCount = selectedElectronic[3] ? selectedElectronic[3] : 0;
+
+        await updateTableRow(rowId, 3, Number(currentCount) + count)
+        location.reload();
+    }
+
+    async function updateTableRow(row, col, data, format=false) {
+        await fetch(API, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                row: row,
+                col: col,
+                value: (format ? "'" : "") + data.toString(),
+            })
+        })
+            .then(async res => {
+                const data = await res.json();
+                if(data.status === "ok") {
+                    alert("Успіх!")
+                } else {
+                    alert("Йой! Щось пішло не так!")
+                }
+                closeDialog()
+                return 0
+            })
+    }
+
+    async function loadData() {
+        const res = await fetch(API);
+        let data = await res.json();
+        for (let i = 0; i < data.length; i++) {
+            data[i].unshift(i+1)
+        }
+        header = [...data[0], ...["🛠️"]]
+        elData = data.slice(1)
+        showDataInElectronicTable(elData);
+        document.getElementById("electronicTableLoading").style.display = "none";
+        document.getElementById("electronicInputSearchField").disabled = false;
+    }
+
+    loadData();
+</script>
+</body>
+</html>
